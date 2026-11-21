@@ -1,0 +1,21 @@
+
+# Python environment and cache
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime data
+data/
+captures/
+
+# Previous versions and backups
+backups/
+
+# Validation data and generated results
+validation/results/
+validation/samples/
+
+# Environment secrets
+.env
+.env.*
