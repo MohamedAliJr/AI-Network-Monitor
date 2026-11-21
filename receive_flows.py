@@ -51,13 +51,13 @@ def initialize_database(db):
             byte_offset INTEGER NOT NULL,
             header_json TEXT NOT NULL
         );
-        
+
         CREATE TABLE IF NOT EXISTS monitor_health (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             service_state TEXT NOT NULL,
             checked_at TEXT NOT NULL
         );
-        
+
         CREATE TABLE IF NOT EXISTS receiver_status (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             last_successful_poll TEXT NOT NULL
@@ -292,7 +292,7 @@ def main():
 
                         if service_state not in valid_states:
                             service_state = "unknown"
-                    
+
                     # Update heartbeat only after a successful
                     # SSH/SFTP retrieval cycle.
                     with db:
@@ -306,7 +306,7 @@ def main():
                                 last_successful_poll =
                                     excluded.last_successful_poll
                         """)
-                        
+
                         db.execute("""
                             INSERT INTO monitor_health (
                                 id,
