@@ -47,11 +47,13 @@ class FlowSession(DefaultSession):
         # Use the lock to avoid races with background GC (if any)
         with self._lock:
             self.garbage_collect(None)
-            # delete writer after flush
-            try:
-                del self.output_writer
-            except Exception:
-                pass
+            # Finalize the writer before removing it
+            close = getattr(self.output_writer, "close", None)
+
+            if callable(close):
+                close()
+
+            del self.output_writer
         return super(FlowSession, self).toPacketList()
 
     @synchronized_flow
@@ -134,7 +136,7 @@ class FlowSession(DefaultSession):
 
         if not new_flow:
             flow.add_packet(pkt, direction)
-        
+
         # Track TCP connection termination
         if "TCP" in pkt:
             flags = pkt["TCP"].flags
@@ -148,7 +150,7 @@ class FlowSession(DefaultSession):
             if "R" in flags:
                 flow.rst_seen = True
                 self.garbage_collect(pkt.time)
-                return None        
+                return None
 
         # call garbage_collect only occasionally; the background GC thread will cover periodic execution
         if self.packets_count % PACKETS_PER_GC == 0 or flow.duration > 120:
@@ -214,7 +216,9 @@ class FlowSession(DefaultSession):
             self.flows.clear()
         for flow in items:
             self.output_writer.write(flow.get_data(self.fields))
-        try:
-            del self.output_writer
-        except Exception:
-            pass
+        close = getattr(self.output_writer, "close", None)
+
+        if callable(close):
+            close()
+
+        del self.output_writer

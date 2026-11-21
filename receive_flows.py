@@ -208,12 +208,24 @@ def receive_one_file(sftp, db, remote_file):
     return len(records)
 
 
+
 def receive_all_files(sftp, db):
     remote_files = list_remote_files(sftp)
     total = 0
 
     for remote_file in remote_files:
-        count = receive_one_file(sftp, db, remote_file)
+        try:
+            count = receive_one_file(sftp, db, remote_file)
+
+        except FileNotFoundError:
+            # A completed CSV may have been deleted by cleanup
+            # after the file list was retrieved.
+            print(
+                f"CSV disappeared during scan: "
+                f"{Path(remote_file).name}"
+            )
+            continue
+
         total += count
 
         if count:

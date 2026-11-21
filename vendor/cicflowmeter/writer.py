@@ -39,12 +39,33 @@ class RotatingCSVWriter(OutputWriter):
         self.max_records = max_records
         self.file = None
         self.writer = None
+        self.current_path = None
         self.columns = None
         self.records_in_file = 0
 
+    def _finalize_current_file(self):
+        """Close a CSV and mark it as completed."""
+        if self.file is None:
+            return
+
+        self.file.flush()
+        os.fsync(self.file.fileno())
+        self.file.close()
+
+        marker = self.current_path.with_name(
+            self.current_path.name + ".done"
+        )
+
+        # The marker is created only after the CSV is closed.
+        marker.touch(exist_ok=False)
+
+        self.file = None
+        self.writer = None
+        self.current_path = None
+
     def open_new_file(self):
-        if self.file is not None:
-            self.file.close()
+        # Finalize the previous CSV before rotating.
+        self._finalize_current_file()
 
         timestamp = datetime.now(
             timezone.utc
@@ -60,6 +81,7 @@ class RotatingCSVWriter(OutputWriter):
             "x", newline="", encoding="utf-8"
         )
 
+        self.current_path = path
         self.writer = csv.writer(self.file)
         self.records_in_file = 0
 
@@ -87,12 +109,16 @@ class RotatingCSVWriter(OutputWriter):
         self.file.flush()
         self.records_in_file += 1
 
+    def close(self):
+        """Finalize the last CSV on graceful shutdown."""
+        self._finalize_current_file()
+
     def __del__(self):
+        # Emergency fallback: close the handle, but do not
+        # mark the file completed without explicit finalization.
         file = getattr(self, "file", None)
         if file is not None and not file.closed:
             file.close()
-
-
 class HttpWriter(OutputWriter):
     def __init__(self, output_url) -> None:
         self.url = output_url
