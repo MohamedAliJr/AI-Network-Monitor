@@ -51,6 +51,17 @@ def initialize_database(db):
             byte_offset INTEGER NOT NULL,
             header_json TEXT NOT NULL
         );
+        
+        CREATE TABLE IF NOT EXISTS monitor_health (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            service_state TEXT NOT NULL,
+            checked_at TEXT NOT NULL
+        );
+        
+        CREATE TABLE IF NOT EXISTS receiver_status (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            last_successful_poll TEXT NOT NULL
+        );
     """)
 
 
@@ -258,6 +269,63 @@ def main():
                             total, file_count = receive_all_files(
                                 sftp, db
                             )
+
+                        # Check the Debian CICFlowMeter service.
+                        _, stdout, _ = ssh.exec_command(
+                            "systemctl is-active ai-flow-monitor",
+                            timeout=10,
+                        )
+
+                        service_state = (
+                            stdout.read().decode().strip()
+                        )
+                        stdout.channel.recv_exit_status()
+
+                        valid_states = {
+                            "active",
+                            "inactive",
+                            "failed",
+                            "activating",
+                            "deactivating",
+                            "reloading",
+                        }
+
+                        if service_state not in valid_states:
+                            service_state = "unknown"
+                    
+                    # Update heartbeat only after a successful
+                    # SSH/SFTP retrieval cycle.
+                    with db:
+                        db.execute("""
+                            INSERT INTO receiver_status (
+                                id, last_successful_poll
+                            )
+                            VALUES (1, CURRENT_TIMESTAMP)
+                            ON CONFLICT(id)
+                            DO UPDATE SET
+                                last_successful_poll =
+                                    excluded.last_successful_poll
+                        """)
+                        
+                        db.execute("""
+                            INSERT INTO monitor_health (
+                                id,
+                                service_state,
+                                checked_at
+                            )
+                            VALUES (
+                                1,
+                                ?,
+                                CURRENT_TIMESTAMP
+                            )
+                            ON CONFLICT(id)
+                            DO UPDATE SET
+                                service_state =
+                                    excluded.service_state,
+                                checked_at =
+                                    excluded.checked_at
+                        """, (service_state,))
+
 
                     print(
                         f"CSV files: {file_count} | "
